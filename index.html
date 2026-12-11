@@ -1,0 +1,655 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light">
+<meta name="theme-color" content="#17275C">
+<meta name="description" content="Controle de despesas pessoais: registre despesas e receitas, veja o saldo do mês e guarde backups. Funciona offline e guarda tudo só no seu aparelho.">
+<title>Controle de Despesas</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Despesas">
+<style>
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    background: #F2F5FA; color: #12203A;
+  }
+  .wrap { max-width: 640px; margin: 0 auto; padding: 18px 16px 132px; }
+
+  /* ---------- cabeçalho ---------- */
+  header.app h1 {
+    font-size: clamp(1.3rem, 5.5vw, 1.7rem); font-weight: 800;
+    letter-spacing: -0.4px; margin: 6px 2px 4px;
+  }
+  header.app p {
+    margin: 0 2px; font-size: 13px; color: #74839E; font-weight: 600;
+  }
+
+  /* ---------- navegação do mês ---------- */
+  .monthnav { display: flex; align-items: center; gap: 10px; margin: 20px 0 12px; }
+  .navbtn {
+    width: 42px; height: 42px; flex: none; border-radius: 999px;
+    border: 1px solid #E3E9F2; background: #fff; color: #3D4E6E;
+    display: flex; align-items: center; justify-content: center; cursor: pointer;
+  }
+  .navbtn:active { background: #F0F4FB; }
+  .month-lbl { flex: 1; display: flex; align-items: center; justify-content: center; gap: 10px; min-width: 0; }
+  .month-lbl strong { font-size: 16.5px; font-weight: 800; white-space: nowrap; }
+  .today {
+    border: 1.5px solid rgba(0,168,104,.45); background: rgba(0,168,104,.08);
+    color: #00A15C; font-size: 12px; font-weight: 800; border-radius: 999px;
+    padding: 5px 12px; cursor: pointer;
+  }
+
+  /* ---------- cartão de saldo ---------- */
+  .hero {
+    position: relative; overflow: hidden; color: #fff;
+    background: linear-gradient(135deg, #17275C 0%, #24409B 55%, #2C55E0 100%);
+    border-radius: 22px; padding: 22px 20px 20px;
+    box-shadow: 0 14px 30px rgba(23, 39, 92, .22);
+  }
+  .hero::after {
+    content: ""; position: absolute; top: -80px; right: -60px;
+    width: 230px; height: 230px; border-radius: 50%;
+    background: radial-gradient(closest-side, rgba(255,255,255,.16), transparent);
+  }
+  .hero-lbl { font-size: 13px; font-weight: 700; color: rgba(255,255,255,.72); letter-spacing: .4px; }
+  .hero-val {
+    display: block; margin: 6px 0 18px;
+    font-size: clamp(1.9rem, 8.5vw, 2.5rem); font-weight: 800;
+    font-variant-numeric: tabular-nums; letter-spacing: -0.8px;
+  }
+  .hero-val.neg { color: #FFB4B6; }
+  .hero-stats { display: flex; gap: 10px; position: relative; }
+  .pill {
+    flex: 1; display: flex; align-items: center; gap: 10px;
+    background: rgba(255,255,255,.13); border: 1px solid rgba(255,255,255,.16);
+    border-radius: 14px; padding: 10px 12px; min-width: 0;
+  }
+  .pill b { display: block; font-size: 11px; font-weight: 700; color: rgba(255,255,255,.72); margin-bottom: 2px; }
+  .pill span { display: block; font-size: 14.5px; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .pill.in svg { color: #7CE7B0; } .pill.in span { color: #B9F5D0; }
+  .pill.out svg { color: #FFA3A6; } .pill.out span { color: #FFD1D3; }
+
+  /* ---------- botões de dados / instalação ---------- */
+  .actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 10px; margin: 12px 0 20px; }
+  .act {
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+    background: #fff; border: 1px solid #E3E9F2; border-radius: 14px;
+    padding: 13px 8px; font-size: 13px; font-weight: 700; color: #3D4E6E;
+    cursor: pointer; font-family: inherit;
+  }
+  .act:active { background: #F0F4FB; }
+
+  /* ---------- lista de lançamentos ---------- */
+  .list-head { display: flex; align-items: baseline; justify-content: space-between; margin: 4px 2px 10px; }
+  .list-head h2 { margin: 0; font-size: 15px; font-weight: 800; letter-spacing: .2px; }
+  .count { font-size: 12.5px; font-weight: 600; color: #74839E; }
+  .day { font-size: 13px; font-weight: 700; color: #5A6B85; margin: 16px 4px 8px; }
+  .card {
+    background: #fff; border: 1px solid #E7ECF4; border-radius: 18px;
+    box-shadow: 0 1px 2px rgba(18,32,58,.04); overflow: hidden;
+  }
+  .row {
+    display: flex; align-items: center; gap: 12px; width: 100%;
+    padding: 14px 16px; background: none; border: 0; cursor: pointer;
+    border-bottom: 1px solid #EEF2F8; text-align: left; font-family: inherit; color: inherit;
+  }
+  .row:last-child { border-bottom: 0; }
+  .row:active { background: #F7FAFF; }
+  .dot { width: 10px; height: 10px; flex: none; border-radius: 999px; }
+  .row-mid { flex: 1; min-width: 0; }
+  .row-t { display: block; font-size: 15px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row-s { display: block; font-size: 12.5px; color: #74839E; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row-v { font-size: 15px; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .row-v.neg { color: #E5484D; }
+  .row-v.pos { color: #00A15C; }
+  .empty {
+    border: 1.5px dashed #D8E0EC; border-radius: 18px; background: #FBFCFE;
+    padding: 34px 22px; text-align: center; color: #74839E;
+    font-size: 14px; line-height: 1.6;
+  }
+  .empty strong { color: #3D4E6E; }
+
+  /* ---------- botão flutuante ---------- */
+  .fab {
+    position: fixed; left: 50%; transform: translateX(-50%);
+    bottom: calc(18px + env(safe-area-inset-bottom));
+    width: min(608px, calc(100% - 32px)); height: 54px;
+    border: 0; border-radius: 999px; background: #00A868; color: #fff;
+    font-size: 16px; font-weight: 800; font-family: inherit; cursor: pointer;
+    display: flex; align-items: center; justify-content: center; gap: 10px;
+    box-shadow: 0 12px 28px rgba(0,168,104,.35); z-index: 5;
+    transition: transform .15s;
+  }
+  .fab:active { transform: translateX(-50%) scale(.98); }
+
+  /* ---------- modais ---------- */
+  .overlay {
+    position: fixed; inset: 0; z-index: 10;
+    background: rgba(9,14,26,.5);
+    display: flex; align-items: flex-end; justify-content: center;
+    animation: fadeIn .2s ease;
+  }
+  .sheet {
+    background: #fff; width: 100%; max-width: 640px;
+    border-radius: 24px 24px 0 0; padding: 12px 20px calc(20px + env(safe-area-inset-bottom));
+    max-height: 92vh; max-height: 92dvh; overflow-y: auto;
+    animation: slideUp .28s cubic-bezier(.2,.9,.3,1);
+  }
+  .grabber { width: 44px; height: 5px; border-radius: 999px; background: #D9E0EB; margin: 0 auto 10px; }
+  .sheet h2 { font-size: 18px; font-weight: 800; margin: 4px 0 14px; }
+  .overlay.info { align-items: center; padding: 20px; }
+  .overlay.info .sheet { max-width: 400px; border-radius: 24px; padding: 22px 20px 20px; }
+  .overlay.info ol { margin: 0 0 4px 18px; padding: 0; font-size: 14.5px; line-height: 1.65; color: #3D4E6E; }
+  .overlay.info li { margin: 8px 0; }
+  .overlay.info .btn { width: 100%; margin-top: 14px; }
+
+  /* ---------- formulário ---------- */
+  .seg { display: flex; background: #EEF2F8; border-radius: 999px; padding: 4px; margin-bottom: 16px; }
+  .seg-btn {
+    flex: 1; height: 40px; border: 0; background: transparent; border-radius: 999px;
+    font-size: 14.5px; font-weight: 700; color: #5A6B85; cursor: pointer; font-family: inherit;
+  }
+  .seg-btn.on { background: #fff; box-shadow: 0 2px 8px rgba(18,32,58,.12); }
+  #segDespesa.on { color: #E5484D; }
+  #segReceita.on { color: #00A868; }
+
+  .field { display: block; margin-bottom: 14px; }
+  .lbl { display: block; font-size: 12.5px; font-weight: 700; color: #5A6B85; margin-bottom: 7px; letter-spacing: .2px; }
+  input, select {
+    width: 100%; height: 48px; border: 1.5px solid #E0E7F1; border-radius: 14px;
+    padding: 0 14px; font-size: 15px; color: #12203A; background: #fff;
+    outline: none; font-family: inherit;
+  }
+  input:focus, select:focus { border-color: #00A868; box-shadow: 0 0 0 3px rgba(0,168,104,.12); }
+  .money { position: relative; }
+  .money .cur { position: absolute; left: 15px; top: 50%; transform: translateY(-50%); font-size: 15px; font-weight: 800; color: #74839E; }
+  .money input { height: 54px; padding-left: 46px; padding-right: 16px; font-size: 1.35rem; font-weight: 800; text-align: right; font-variant-numeric: tabular-nums; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 7px;
+    border: 1.5px solid #E0E7F1; background: #fff; border-radius: 999px;
+    padding: 9px 14px; font-size: 13px; font-weight: 700; color: #3D4E6E;
+    cursor: pointer; font-family: inherit;
+  }
+  .chip i { width: 8px; height: 8px; border-radius: 999px; }
+  .chip.on { color: var(--seg, #E5484D); border-color: var(--seg, #E5484D); background: var(--seg-soft, rgba(229,72,77,.09)); }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  @media (max-width: 420px) { .grid2 { grid-template-columns: 1fr; } }
+  .btnrow { display: flex; gap: 10px; margin-top: 18px; }
+  .btn { height: 50px; border: 0; border-radius: 999px; font-size: 15.5px; font-weight: 800; cursor: pointer; font-family: inherit; }
+  .btn.primary { flex: 2; background: var(--seg, #00A868); color: #fff; box-shadow: 0 8px 20px rgba(18,32,58,.16); }
+  .btn.ghost { flex: 1; background: #EEF2F8; color: #3D4E6E; }
+  .danger-text {
+    display: block; width: 100%; margin-top: 8px; padding: 10px;
+    background: none; border: 0; color: #E5484D; font-size: 14px; font-weight: 700;
+    cursor: pointer; font-family: inherit;
+  }
+
+  /* ---------- toast ---------- */
+  .toast {
+    position: fixed; top: calc(14px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%);
+    background: #12203A; color: #fff; padding: 12px 18px; border-radius: 999px;
+    font-size: 13.5px; font-weight: 600; z-index: 30; max-width: calc(100vw - 40px);
+    text-align: center; box-shadow: 0 8px 24px rgba(9,14,26,.35);
+    animation: toastIn .25s ease;
+  }
+
+  @media (min-width: 640px) {
+    .overlay { align-items: center; padding: 20px; }
+    .sheet { border-radius: 24px; max-width: 520px; }
+    .grabber { display: none; }
+  }
+  @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes slideUp { from { transform: translateY(40px); opacity: .4; } to { transform: translateY(0); opacity: 1; } }
+  @keyframes toastIn { from { opacity: 0; transform: translate(-50%, -8px); } to { opacity: 1; transform: translate(-50%, 0); } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="app">
+    <h1>Controle de Despesas</h1>
+    <p>Offline e privado · seus dados ficam só no seu aparelho</p>
+  </header>
+
+  <nav class="monthnav" aria-label="Mês exibido">
+    <button type="button" class="navbtn" id="mPrev" aria-label="Mês anterior">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+    </button>
+    <div class="month-lbl"><strong id="monthLbl">—</strong><button type="button" class="today" id="btnToday" hidden>Hoje</button></div>
+    <button type="button" class="navbtn" id="mNext" aria-label="Próximo mês">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>
+    </button>
+  </nav>
+
+  <section class="hero" aria-label="Resumo do mês">
+    <span class="hero-lbl">Saldo do mês</span>
+    <strong class="hero-val" id="heroSaldo">R$ 0,00</strong>
+    <div class="hero-stats">
+      <div class="pill in">
+        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17L17 7M9 7h8v8"/></svg>
+        <span><b>Entradas</b><span id="heroIn">+ R$ 0,00</span></span>
+      </div>
+      <div class="pill out">
+        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 7l10 10M17 9v8H9"/></svg>
+        <span><b>Saídas</b><span id="heroOut">- R$ 0,00</span></span>
+      </div>
+    </div>
+  </section>
+
+  <div class="actions">
+    <button type="button" class="act" id="btnExport" title="Baixar backup em arquivo JSON">
+      <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v12m0 0l-5-5m5 5l5-5"/><path d="M4 20h16"/></svg>
+      Exportar
+    </button>
+    <button type="button" class="act" id="btnImport" title="Restaurar backup salvo no Google Drive ou no aparelho">
+      <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4m0 0L7 9m5-5l5 5"/><path d="M4 20h16"/></svg>
+      Importar
+    </button>
+    <button type="button" class="act" id="btnInstall" hidden title="Instalar como aplicativo">
+      <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M12 7.5v5"/><path d="M9.5 10.5L12 13l2.5-2.5"/></svg>
+      Instalar
+    </button>
+  </div>
+
+  <section>
+    <div class="list-head"><h2>Lançamentos</h2><span class="count" id="count"></span></div>
+    <div id="list"></div>
+  </section>
+</div>
+
+<button type="button" class="fab" id="btnAdd">
+  <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+  Novo lançamento
+</button>
+
+<!-- modal de lançamento -->
+<div class="overlay" id="overlay" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+    <div class="grabber"></div>
+    <h2 id="sheetTitle">Novo lançamento</h2>
+    <div class="seg" role="group" aria-label="Tipo de lançamento">
+      <button type="button" class="seg-btn" id="segDespesa">Despesa</button>
+      <button type="button" class="seg-btn" id="segReceita">Receita</button>
+    </div>
+    <form id="form" novalidate>
+      <label class="field">
+        <span class="lbl">Valor</span>
+        <span class="money">
+          <span class="cur">R$</span>
+          <input id="fValor" inputmode="decimal" autocomplete="off" placeholder="0,00" required>
+        </span>
+      </label>
+      <div class="field">
+        <span class="lbl">Categoria</span>
+        <div class="chips" id="chips"></div>
+      </div>
+      <div class="grid2">
+        <label class="field">
+          <span class="lbl">Data</span>
+          <input type="date" id="fData" required>
+        </label>
+        <label class="field">
+          <span class="lbl">Forma de pagamento</span>
+          <select id="fPag"></select>
+        </label>
+      </div>
+      <label class="field">
+        <span class="lbl">Observação (opcional)</span>
+        <input id="fObs" maxlength="90" autocomplete="off" placeholder="Ex.: almoço com a equipe">
+      </label>
+      <div class="btnrow">
+        <button type="button" class="btn ghost" id="btnCancel">Cancelar</button>
+        <button type="submit" class="btn primary" id="btnSave">Salvar</button>
+      </div>
+      <button type="button" class="danger-text" id="btnDel" hidden>Excluir este lançamento</button>
+    </form>
+  </div>
+</div>
+
+<!-- ajuda de instalação no iPhone -->
+<div class="overlay info" id="iosHelp" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="iosTitle">
+    <h2 id="iosTitle">Instalar no iPhone ou iPad</h2>
+    <ol>
+      <li>Abra este endereço no aplicativo <strong>Safari</strong>.</li>
+      <li>Toque no botão <strong>Compartilhar</strong> (o quadrado com a seta para cima).</li>
+      <li>Role a lista e escolha <strong>Adicionar à Tela de Início</strong>.</li>
+      <li>Confirme tocando em <strong>Adicionar</strong>. O ícone aparece junto dos seus apps.</li>
+    </ol>
+    <button type="button" class="btn primary" id="iosOk">Entendi</button>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" hidden></div>
+<input type="file" id="fileInput" accept=".json,application/json" hidden>
+<noscript><p style="padding:20px;text-align:center">Este aplicativo precisa de JavaScript ativado para funcionar.</p></noscript>
+
+<script>
+(() => {
+  'use strict';
+  const KEY = 'controle-despesas.v1';
+  const $ = (s) => document.querySelector(s);
+
+  const CATS = {
+    despesa: [
+      ['Alimentação', '#F97316'], ['Mercado', '#F5A524'], ['Transporte', '#3B82F6'],
+      ['Moradia', '#8B5CF6'], ['Contas', '#64748B'], ['Saúde', '#14B8A6'],
+      ['Lazer', '#EC4899'], ['Educação', '#06B6D4'], ['Compras', '#A855F7'], ['Outros', '#94A3B8']
+    ],
+    receita: [
+      ['Salário', '#16A34A'], ['Freelance', '#22C55E'], ['Vendas', '#84CC16'],
+      ['Investimentos', '#0EA5E9'], ['Presente', '#F472B6'], ['Outros', '#94A3B8']
+    ]
+  };
+  const PAGAMENTOS = ['Pix', 'Dinheiro', 'Cartão de débito', 'Cartão de crédito', 'Boleto', 'Transferência', 'Outro'];
+
+  const fmtBRL = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
+  const fmtDia = new Intl.DateTimeFormat('pt-BR', { day: 'numeric', month: 'long' });
+
+  let entries = [];
+  try {
+    const dados = JSON.parse(localStorage.getItem(KEY) || '[]');
+    if (Array.isArray(dados)) entries = dados;
+  } catch (e) { entries = []; }
+
+  let viewMonth = '';
+  let editId = null;
+  let formTipo = 'despesa';
+  let catSel = '';
+  let deferredPrompt = null;
+  let toastTimer = 0;
+
+  /* ---------- utilidades ---------- */
+  const pad = (n) => String(n).padStart(2, '0');
+  function hojeISO() { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; }
+  function mesLabel(ym) {
+    const [a, m] = ym.split('-').map(Number);
+    const s = new Date(a, m - 1, 1).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
+    return s.charAt(0).toUpperCase() + s.slice(1);
+  }
+  function shiftMes(ym, delta) {
+    const [a, m] = ym.split('-').map(Number);
+    const d = new Date(a, m - 1 + delta, 1);
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
+  }
+  const money = (cent) => fmtBRL.format(cent / 100);
+  function diaLabel(iso) {
+    const [a, m, d] = iso.split('-').map(Number);
+    const s = fmtDia.format(new Date(a, m - 1, d));
+    return s.charAt(0).toUpperCase() + s.slice(1);
+  }
+  function esc(s) {
+    return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+  function corCategoria(tipo, nome) {
+    const achou = (CATS[tipo] || []).find(([n]) => n === nome);
+    return achou ? achou[1] : '#94A3B8';
+  }
+  function parseValor(txt) {
+    let t = String(txt || '').trim().replace(/[R$\s]/g, '');
+    if (!t) return 0;
+    if (t.includes(',')) {
+      // vírgula é o decimal; os pontos são de milhar (2.500,50 -> 2500.50)
+      t = t.replace(/\./g, '').replace(',', '.');
+    } else {
+      const m = t.match(/^(\d+)\.(\d{1,2})$/);
+      if (m) t = m[1] + '.' + m[2];        // "12.5" vira 12,50 (decimal)
+      else t = t.replace(/\./g, '');       // "2.500" ou "1.000.000" sao milhar
+    }
+    const v = parseFloat(t);
+    if (!isFinite(v) || v <= 0) return 0;
+    return Math.round(v * 100);
+  }
+  function toast(msg) {
+    const t = $('#toast');
+    t.textContent = msg;
+    t.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { t.hidden = true; }, 3200);
+  }
+  function salvar() {
+    try { localStorage.setItem(KEY, JSON.stringify(entries)); }
+    catch (e) { toast('Não foi possível salvar neste navegador (modo privado?).'); }
+  }
+
+  /* ---------- renderização ---------- */
+  function doMes() {
+    return entries
+      .filter((e) => e.data && e.data.startsWith(viewMonth))
+      .sort((x, y) => y.data.localeCompare(x.data) || (y.id > x.id ? 1 : -1));
+  }
+
+  function render() {
+    $('#monthLbl').textContent = mesLabel(viewMonth);
+    $('#btnToday').hidden = viewMonth === hojeISO().slice(0, 7);
+    const lista = doMes();
+    let ent = 0, sai = 0;
+    for (const e of lista) { if (e.tipo === 'receita') ent += e.valor; else sai += e.valor; }
+    const saldo = ent - sai;
+    const h = $('#heroSaldo');
+    h.textContent = (saldo < 0 ? '-' : '') + money(Math.abs(saldo));
+    h.classList.toggle('neg', saldo < 0);
+    $('#heroIn').textContent = '+ ' + money(ent);
+    $('#heroOut').textContent = '- ' + money(sai);
+    $('#count').textContent = lista.length
+      ? lista.length + (lista.length === 1 ? ' lançamento' : ' lançamentos') : '';
+
+    const box = $('#list');
+    if (!lista.length) {
+      box.innerHTML = `<div class="empty">Nenhum lançamento em <strong>${mesLabel(viewMonth)}</strong>.<br>Toque no botão verde para registrar o primeiro.</div>`;
+      return;
+    }
+    let html = '', dia = '';
+    for (const e of lista) {
+      if (e.data !== dia) {
+        if (dia) html += '</div>';
+        dia = e.data;
+        html += `<div class="day">${diaLabel(dia)}</div><div class="card">`;
+      }
+      const sub = e.obs ? esc(e.pag) + ' · ' + esc(e.obs) : esc(e.pag);
+      const val = (e.tipo === 'receita' ? '+' : '-') + money(e.valor);
+      html += `<button type="button" class="row" data-id="${e.id}">
+        <span class="dot" style="background:${corCategoria(e.tipo, e.categoria)}"></span>
+        <span class="row-mid"><span class="row-t">${esc(e.categoria)}</span><span class="row-s">${sub}</span></span>
+        <span class="row-v ${e.tipo === 'receita' ? 'pos' : 'neg'}">${val}</span>
+      </button>`;
+    }
+    html += '</div>';
+    box.innerHTML = html;
+  }
+
+  /* ---------- modal ---------- */
+  function setTipo(t) {
+    formTipo = t;
+    const sheet = document.querySelector('#overlay .sheet');
+    sheet.style.setProperty('--seg', t === 'receita' ? '#00A868' : '#E5484D');
+    sheet.style.setProperty('--seg-soft', t === 'receita' ? 'rgba(0,168,104,.09)' : 'rgba(229,72,77,.09)');
+    $('#segDespesa').classList.toggle('on', t === 'despesa');
+    $('#segReceita').classList.toggle('on', t === 'receita');
+    $('#segDespesa').setAttribute('aria-pressed', String(t === 'despesa'));
+    $('#segReceita').setAttribute('aria-pressed', String(t === 'receita'));
+    renderChips();
+  }
+  function renderChips() {
+    if (!CATS[formTipo].some(([n]) => n === catSel)) catSel = CATS[formTipo][0][0];
+    $('#chips').innerHTML = CATS[formTipo].map(([nome, cor]) =>
+      `<button type="button" class="chip${catSel === nome ? ' on' : ''}" data-cat="${nome}"><i style="background:${cor}"></i>${nome}</button>`
+    ).join('');
+  }
+
+  function abrirModal(entry) {
+    editId = entry ? entry.id : null;
+    $('#sheetTitle').textContent = entry ? 'Editar lançamento' : 'Novo lançamento';
+    $('#btnDel').hidden = !entry;
+    catSel = entry ? entry.categoria : '';
+    setTipo(entry ? entry.tipo : 'despesa');
+    $('#fValor').value = entry ? (entry.valor / 100).toFixed(2).replace('.', ',') : '';
+    $('#fData').value = entry ? entry.data : hojeISO();
+    $('#fPag').value = entry && PAGAMENTOS.includes(entry.pag) ? entry.pag : 'Pix';
+    $('#fObs').value = entry ? (entry.obs || '') : '';
+    $('#overlay').hidden = false;
+    document.body.style.overflow = 'hidden';
+    setTimeout(() => $('#fValor').focus(), 80);
+  }
+  function fecharModal() {
+    $('#overlay').hidden = true;
+    document.body.style.overflow = '';
+    editId = null;
+  }
+
+  /* ---------- eventos ---------- */
+  $('#btnAdd').addEventListener('click', () => abrirModal(null));
+  $('#btnCancel').addEventListener('click', fecharModal);
+  $('#overlay').addEventListener('click', (ev) => { if (ev.target === ev.currentTarget) fecharModal(); });
+  $('#segDespesa').addEventListener('click', () => setTipo('despesa'));
+  $('#segReceita').addEventListener('click', () => setTipo('receita'));
+  $('#chips').addEventListener('click', (ev) => {
+    const c = ev.target.closest('.chip');
+    if (!c) return;
+    catSel = c.dataset.cat;
+    renderChips();
+  });
+  $('#list').addEventListener('click', (ev) => {
+    const btn = ev.target.closest('.row');
+    if (!btn) return;
+    const e = entries.find((x) => String(x.id) === btn.dataset.id);
+    if (e) abrirModal(e);
+  });
+
+  $('#form').addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    const valor = parseValor($('#fValor').value);
+    const data = $('#fData').value;
+    if (!valor) { toast('Informe um valor maior que zero.'); $('#fValor').focus(); return; }
+    if (!data) { toast('Informe a data do lançamento.'); $('#fData').focus(); return; }
+    const lanc = { tipo: formTipo, valor, categoria: catSel, data, pag: $('#fPag').value, obs: $('#fObs').value.trim() };
+    const eraEdicao = editId != null;
+    if (eraEdicao) {
+      const e = entries.find((x) => x.id === editId);
+      if (e) Object.assign(e, lanc);
+    } else {
+      entries.push({ id: Date.now(), ...lanc });
+    }
+    salvar(); render(); fecharModal();
+    toast(eraEdicao ? 'Lançamento atualizado.' : 'Lançamento salvo.');
+  });
+
+  $('#btnDel').addEventListener('click', () => {
+    const e = entries.find((x) => x.id === editId);
+    if (!e) return;
+    if (!confirm(`Excluir o lançamento de ${e.categoria} (${money(e.valor)})?`)) return;
+    entries = entries.filter((x) => x.id !== editId);
+    salvar(); render(); fecharModal();
+    toast('Lançamento excluído.');
+  });
+
+  $('#mPrev').addEventListener('click', () => { viewMonth = shiftMes(viewMonth, -1); render(); });
+  $('#mNext').addEventListener('click', () => { viewMonth = shiftMes(viewMonth, 1); render(); });
+  $('#btnToday').addEventListener('click', () => { viewMonth = hojeISO().slice(0, 7); render(); });
+
+  document.addEventListener('keydown', (ev) => {
+    if (ev.key !== 'Escape') return;
+    if (!$('#overlay').hidden) fecharModal();
+    if (!$('#iosHelp').hidden) $('#iosHelp').hidden = true;
+  });
+
+  /* ---------- exportar / importar ---------- */
+  $('#btnExport').addEventListener('click', () => {
+    if (!entries.length) { toast('Não há lançamentos para exportar ainda.'); return; }
+    const payload = { app: 'controle-despesas', versao: 1, exportadoEm: new Date().toISOString(), lancamentos: entries };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `backup-controle-despesas-${hojeISO()}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    toast('Backup baixado. Envie o arquivo para o Google Drive.');
+  });
+
+  $('#btnImport').addEventListener('click', () => $('#fileInput').click());
+  $('#fileInput').addEventListener('change', async (ev) => {
+    const file = ev.target.files[0];
+    ev.target.value = '';
+    if (!file) return;
+    try {
+      const dados = JSON.parse(await file.text());
+      const lista = Array.isArray(dados) ? dados : dados.lancamentos;
+      if (!Array.isArray(lista)) throw new Error('formato');
+      const limpos = lista
+        .filter((x) => x && typeof x.valor === 'number' && x.valor > 0 &&
+          typeof x.data === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x.data) &&
+          (x.tipo === 'despesa' || x.tipo === 'receita'))
+        .map((x) => ({
+          id: Number(x.id) || Date.now() + Math.floor(Math.random() * 10000),
+          tipo: x.tipo, valor: Math.round(x.valor),
+          categoria: String(x.categoria || 'Outros'), data: x.data,
+          pag: String(x.pag || 'Outro'), obs: String(x.obs || '')
+        }));
+      if (!limpos.length) throw new Error('vazio');
+      if (!confirm(`O arquivo contém ${limpos.length} lançamentos.\n\nImportar vai SUBSTITUIR os ${entries.length} lançamentos atuais deste navegador. Continuar?`)) return;
+      entries = limpos;
+      viewMonth = hojeISO().slice(0, 7);
+      salvar(); render();
+      toast(`${limpos.length} lançamentos importados com sucesso.`);
+    } catch (e) {
+      toast('Arquivo inválido. Use um backup exportado pelo próprio app.');
+    }
+  });
+
+  /* ---------- instalação (PWA) ---------- */
+  const iOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  const jaInstalado = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  const btnInstall = $('#btnInstall');
+  if (!jaInstalado && iOS) {
+    btnInstall.hidden = false;
+    btnInstall.addEventListener('click', () => { $('#iosHelp').hidden = false; });
+  }
+  $('#iosOk').addEventListener('click', () => { $('#iosHelp').hidden = true; });
+  $('#iosHelp').addEventListener('click', (ev) => { if (ev.target === ev.currentTarget) $('#iosHelp').hidden = true; });
+
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredPrompt = e;
+    if (!jaInstalado) btnInstall.hidden = false;
+  });
+  btnInstall.addEventListener('click', async () => {
+    if (!deferredPrompt) return;
+    deferredPrompt.prompt();
+    await deferredPrompt.userChoice.catch(() => {});
+    deferredPrompt = null;
+  });
+  window.addEventListener('appinstalled', () => {
+    btnInstall.hidden = true;
+    toast('App instalado. Procure o ícone na tela inicial.');
+  });
+
+  /* ---------- service worker (funciona offline) ---------- */
+  if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('sw.js').catch(() => {});
+    });
+  }
+
+  /* ---------- inicialização ---------- */
+  $('#fPag').innerHTML = PAGAMENTOS.map((p) => `<option>${p}</option>`).join('');
+  viewMonth = hojeISO().slice(0, 7);
+  setTipo('despesa');
+  render();
+})();
+</script>
+</body>
+</html>
